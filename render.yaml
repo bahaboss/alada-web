@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: alada-backend
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /api/health
+    buildCommand: npm install --include=dev && npm run build -w @alada/shared && npm run prisma:generate -w @alada/backend && npm run build -w @alada/backend
+    startCommand: npx --workspace=@alada/backend prisma migrate deploy && npm run seed -w @alada/backend && npm run start -w @alada/backend
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: BCRYPT_ROUNDS
+        value: "10"
+      - key: CORS_ORIGINS
+        value: https://alada-web.vercel.app
