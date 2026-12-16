@@ -7,7 +7,7 @@ services:
     branch: main
     healthCheckPath: /api/health
     buildCommand: npm install --include=dev && npm run build -w @alada/shared && npm run prisma:generate -w @alada/backend && npm run build -w @alada/backend
-    startCommand: npx --workspace=@alada/backend prisma migrate deploy && npm run seed -w @alada/backend && npm run start -w @alada/backend
+    startCommand: npx --workspace=@alada/backend prisma db push --skip-generate && npm run seed -w @alada/backend && npm run start -w @alada/backend
     envVars:
       - key: NODE_VERSION
         value: 22.14.0

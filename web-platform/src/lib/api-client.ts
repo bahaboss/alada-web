@@ -2,8 +2,17 @@ import type { ApiResponse } from '@alada/shared';
 
 function resolveDefaultOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.hostname) {
-    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    return `${protocol}//${window.location.hostname}:4000`;
+    const host = window.location.hostname;
+    const isLocalHost =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.');
+    if (isLocalHost) {
+      const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+      return `${protocol}//${host}:4000`;
+    }
+    return window.location.origin;
   }
   return 'http://localhost:4000';
 }

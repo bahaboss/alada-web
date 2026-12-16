@@ -1,10 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "npm install",
-  "buildCommand": "npm run build -w @alada/shared && npm run build -w @alada/web-platform",
+  "installCommand": "npm install --include=dev",
+  "buildCommand": "npm run build -w @alada/shared && npm run prisma:generate -w @alada/backend && npm run build -w @alada/backend && DATABASE_URL=file:./vercel-seed.db npx --workspace=@alada/backend prisma db push --skip-generate && DATABASE_URL=file:./vercel-seed.db npm run seed -w @alada/backend && npm run build -w @alada/web-platform",
   "outputDirectory": "web-platform/dist",
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 30,
+      "includeFiles": "{backend/dist/**,backend/prisma/vercel-seed.db,shared/dist/**,node_modules/.prisma/**,node_modules/@prisma/client/**}"
+    }
+  },
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.mjs"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
