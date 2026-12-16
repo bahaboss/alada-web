@@ -1,0 +1,777 @@
+// ============================================================================
+// ALADA Ecosystem — unified relational schema (Stage 1 + Stage 2 Extensions)
+// Database: SQLite (zero-config, portable hackathon demo)
+// Enum values MUST stay in sync with /shared/src/enums.ts
+// (enforced at compile time by backend/src/types/enum-parity.ts)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------------
+// Enums
+// ----------------------------------------------------------------------------
+
+enum UserRole {
+  CITIZEN
+  DISPATCHER
+  DOCTOR
+  PHARMACIST
+  ADMIN
+}
+
+enum Region {
+  AHAL
+  BALKAN
+  DASHOGUZ
+  LEBAP
+  MARY
+  ASHGABAT
+  ARKADAG
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum BloodType {
+  A_POS  @map("A+")
+  A_NEG  @map("A-")
+  B_POS  @map("B+")
+  B_NEG  @map("B-")
+  AB_POS @map("AB+")
+  AB_NEG @map("AB-")
+  O_POS  @map("O+")
+  O_NEG  @map("O-")
+}
+
+enum VisionLevel {
+  GOOD
+  MODERATE
+  LOW
+  BLIND
+}
+
+enum DisabilityLevel {
+  NONE
+  GROUP_1
+  GROUP_2
+  GROUP_3
+}
+
+enum TelemetrySource {
+  WATCH
+  ALADA_WATCH
+  HEALTH_CONNECT
+  GOOGLE_HEALTH_CONNECT
+  APPLE_HEALTH
+  APPLE_HEALTHKIT
+  MANUAL_DEMO
+}
+
+enum EmergencyTrigger {
+  WATCH_SOS
+  WATCH_FALL
+  MOBILE_SOS
+  BP_ANOMALY
+  GUARDIAN
+  WEB_SOS
+  SMS_FALLBACK
+}
+
+enum EmergencyStatus {
+  COUNTDOWN
+  CANCELLED
+  PENDING
+  DISPATCHED
+  EN_ROUTE
+  ARRIVED
+  COMPLETED
+}
+
+enum EmergencyPriority {
+  CRITICAL
+  HIGH
+  NORMAL
+}
+
+enum FacilityType {
+  HOSPITAL
+  PHARMACY
+}
+
+enum BrigadeSpecialization {
+  CARDIOLOGY
+  REANIMATION
+  GENERAL
+}
+
+enum BrigadeStatus {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+enum AppointmentType {
+  IN_PERSON
+  ONLINE
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum DonationStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum ChatType {
+  PERSONAL_DOCTOR
+  DUTY_DOCTOR
+  DISPATCHER
+}
+
+// ----------------------------------------------------------------------------
+// Identity & RBAC
+// ----------------------------------------------------------------------------
+
+model User {
+  id             String   @id @default(cuid())
+  phone          String   @unique
+  /// Optional: phone is the primary login; email is unique when provided.
+  email          String?  @unique
+  passwordHash   String
+  role           UserRole @default(CITIZEN)
+  /// bcrypt hash of the 6-digit secondary PIN (ADMIN only).
+  adminPinHash   String?
+  /// Medical specialization (DOCTOR only).
+  specialization     String?
+  /// Assigned pharmacy facility ID (PHARMACIST only).
+  pharmacyFacilityId String?
+  region             Region
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  patientProfile     PatientProfile?       @relation("UserPatientProfile")
+  personalPatients   PatientProfile[]      @relation("PersonalDoctor")
+  wardLinks          WardDependent[]       @relation("GuardianWards")
+  shifts             ShiftSchedule[]       @relation("StaffShifts")
+  shiftsCreated      ShiftSchedule[]       @relation("ShiftCreatedBy")
+  doctorAppointments Appointment[]         @relation("DoctorAppointments")
+  bloodDonations     BloodDonation[]
+  sentMessages       ConsultationMessage[] @relation("MessageSender")
+  receivedMessages   ConsultationMessage[] @relation("MessageReceiver")
+  auditLogs          AuditLog[]
+
+  @@index([role, region])
+}
+
+// ----------------------------------------------------------------------------
+// Patients & guardianship
+// ----------------------------------------------------------------------------
+
+model PatientProfile {
+  id                           String          @id @default(cuid())
+  /// Nullable so that wards (e.g. elderly without a smartphone) can exist
+  /// without their own login account; unique when set (1:1 with User).
+  userId                       String?         @unique
+  firstName                    String
+  lastName                     String
+  age                          Int
+  gender                       Gender
+  bloodType                    BloodType
+  region                       Region
+  address                      String?
+  gpsLat                       Float?
+  gpsLng                       Float?
+  /// GPS tracking is allowed ONLY when this flag is true.
+  gpsConsent                   Boolean         @default(false)
+  hasDisability                Boolean         @default(false)
+  disabilityLevel              DisabilityLevel @default(NONE)
+  visionLevel                  VisionLevel     @default(GOOD)
+  allergies                    String?
+  chronicDiseases              String?
+  isRegisteredInAladaEmergency Boolean         @default(false)
+  /// Biometric personal ID / passport verification & uploaded photo URLs
+  passportNumber               String?
+  biometricVerified            Boolean         @default(false)
+  passportPhotoUrl             String?
+  selfiePhotoUrl               String?
+  /// Civil & Medical Registry fields (Etrap, Marital Status, Health Book)
+  district                     String?
+  /// "MARRIED" | "SINGLE_MALE" | "SINGLE_FEMALE" | "DIVORCED" | "WIDOWED"
+  maritalStatus                String          @default("SINGLE_MALE")
+  healthBookNumber             String?
+  /// "ACTIVE" | "NEEDS_CHECKUP" | "EXPIRED"
+  healthCardStatus             String          @default("ACTIVE")
+  /// Optional paired Alada Watch device ID for citizen self-pairing
+  watchDeviceId                String?         @unique
+  bpThresholdSys               Int             @default(155)
+  bpThresholdDia               Int             @default(95)
+  personalDoctorId             String?
+  createdAt                    DateTime        @default(now())
+  updatedAt                    DateTime        @updatedAt
+
+  user                User?                @relation("UserPatientProfile", fields: [userId], references: [id], onDelete: Cascade)
+  personalDoctor      User?                @relation("PersonalDoctor", fields: [personalDoctorId], references: [id], onDelete: SetNull)
+  guardianLinks       WardDependent[]
+  telemetry           HealthTelemetry[]
+  emergencyCalls      EmergencyCall[]
+  appointments        Appointment[]
+  medicationReminders MedicationReminder[]
+  lifestyleProfile    LifestyleProfile?
+  wellnessEvents      WellnessCalendarEvent[]
+  vaccinations        VaccinationRecord[]
+  epidemicRecords     EpidemicRecord[]
+
+  @@index([region])
+  @@index([personalDoctorId])
+}
+
+model WardDependent {
+  id                String   @id @default(cuid())
+  guardianUserId    String
+  wardProfileId     String
+  /// e.g. "Ejesi", "Atasy", "Mamasy"
+  relation          String
+  isElderlyPriority Boolean  @default(false)
+  watchDeviceId     String?  @unique
+  bpThresholdSys    Int      @default(155)
+  bpThresholdDia    Int      @default(95)
+  createdAt         DateTime @default(now())
+
+  guardian    User           @relation("GuardianWards", fields: [guardianUserId], references: [id], onDelete: Cascade)
+  wardProfile PatientProfile @relation(fields: [wardProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([guardianUserId, wardProfileId])
+  @@index([wardProfileId])
+}
+
+// ----------------------------------------------------------------------------
+// Telemetry & emergencies
+// ----------------------------------------------------------------------------
+
+model HealthTelemetry {
+  id          String          @id @default(cuid())
+  profileId   String
+  source      TelemetrySource
+  systolicBp  Int?
+  diastolicBp Int?
+  heartRate   Int?
+  spo2        Int?
+  gpsLat      Float?
+  gpsLng      Float?
+  isAnomaly   Boolean         @default(false)
+  recordedAt  DateTime        @default(now())
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, recordedAt])
+  @@index([isAnomaly])
+}
+
+model EmergencyCall {
+  id                      String            @id @default(cuid())
+  profileId               String
+  triggeredBy             EmergencyTrigger
+  status                  EmergencyStatus   @default(COUNTDOWN)
+  priority                EmergencyPriority @default(NORMAL)
+  gpsLat                  Float?
+  gpsLng                  Float?
+  region                  Region
+  symptoms                String?
+  /// Snapshot at trigger time, e.g. "182/110"
+  latestBp                String?
+  latestHr                Int?
+  /// Server-side 20-second Auto-SOS countdown deadline
+  countdownExpiresAt      DateTime?
+  dispatcherCalledPatient Boolean           @default(false)
+  assignedBrigadeId       String?
+  targetHospitalId        String?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  /// Restrict: emergency records are kept for medical/legal history.
+  profile         PatientProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  assignedBrigade Brigade?       @relation(fields: [assignedBrigadeId], references: [id], onDelete: SetNull)
+  targetHospital  Facility?      @relation(fields: [targetHospitalId], references: [id], onDelete: SetNull)
+
+  @@index([status, region])
+  @@index([profileId])
+  @@index([assignedBrigadeId])
+  @@index([createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// Wearable Pairing & Offline Resilience
+// ----------------------------------------------------------------------------
+
+model WatchPairingCode {
+  id                 String    @id @default(cuid())
+  code               String    @unique
+  watchDeviceId      String
+  expiresAt          DateTime
+  claimedAt          DateTime?
+  claimedByProfileId String?
+  createdAt          DateTime  @default(now())
+
+  @@index([watchDeviceId])
+  @@index([expiresAt])
+}
+
+model OfflineSyncReceipt {
+  id            String   @id @default(cuid())
+  clientEventId String   @unique
+  actorUserId   String?
+  eventType     String
+  capturedAt    DateTime
+  syncedAt      DateTime @default(now())
+  resultJson    String?
+
+  @@index([actorUserId, syncedAt])
+}
+
+// ----------------------------------------------------------------------------
+// Facilities, brigades & staffing
+// ----------------------------------------------------------------------------
+
+model Facility {
+  id                     String       @id @default(cuid())
+  type                   FacilityType
+  name                   String
+  region                 Region
+  address                String
+  gpsLat                 Float
+  gpsLng                 Float
+  is24x7                 Boolean      @default(false)
+  workingHours           String       @default("08:00 - 22:00")
+  phone                  String?
+  /// JSON array of department names (String for SQLite portability)
+  departmentsJson        String       @default("[]")
+  /// JSON array of OTC medicines in stock (pharmacies)
+  availableMedicinesJson String       @default("[]")
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  brigades            Brigade[]
+  incomingEmergencies EmergencyCall[]
+  appointments        Appointment[]
+  pharmacyOrders      PharmacyOrder[]
+
+  @@index([type, region])
+}
+
+model Brigade {
+  id             String                @id @default(cuid())
+  /// Human-readable code, e.g. "B-01"
+  code           String                @unique
+  specialization BrigadeSpecialization
+  region         Region
+  currentLat     Float?
+  currentLng     Float?
+  status         BrigadeStatus         @default(OFFLINE)
+  facilityId     String
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  facility       Facility        @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  emergencyCalls EmergencyCall[]
+  shifts         ShiftSchedule[]
+
+  @@index([region, status])
+  @@index([facilityId])
+}
+
+model ShiftSchedule {
+  id               String   @id @default(cuid())
+  brigadeId        String?
+  staffUserId      String
+  /// Calendar day of the shift (00:00 local)
+  shiftDate        DateTime
+  /// Full timestamps so overnight shifts are unambiguous
+  shiftStart       DateTime
+  shiftEnd         DateTime
+  /// e.g. "Nobatçy lukman", "Feldşer", "Sürüji"
+  roleLabel        String
+  region           Region
+  createdByAdminId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  brigade        Brigade? @relation(fields: [brigadeId], references: [id], onDelete: SetNull)
+  staffUser      User     @relation("StaffShifts", fields: [staffUserId], references: [id], onDelete: Cascade)
+  createdByAdmin User     @relation("ShiftCreatedBy", fields: [createdByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([region, shiftDate])
+  @@index([staffUserId, shiftDate])
+  @@index([brigadeId])
+}
+
+// ----------------------------------------------------------------------------
+// Citizen services
+// ----------------------------------------------------------------------------
+
+model Appointment {
+  id               String            @id @default(cuid())
+  patientProfileId String
+  doctorId         String
+  facilityId       String
+  department       String
+  appointmentDate  DateTime
+  /// e.g. "09:30"
+  timeSlot         String
+  type             AppointmentType   @default(IN_PERSON)
+  status           AppointmentStatus @default(SCHEDULED)
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  patientProfile PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Cascade)
+  doctor         User           @relation("DoctorAppointments", fields: [doctorId], references: [id], onDelete: Restrict)
+  facility       Facility       @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, appointmentDate])
+  @@index([patientProfileId])
+  @@index([facilityId, appointmentDate])
+}
+
+model BloodDonation {
+  id                String         @id @default(cuid())
+  donorUserId       String
+  bloodType         BloodType
+  region            Region
+  lastDonationDate  DateTime?
+  isAvailableUrgent Boolean        @default(false)
+  status            DonationStatus @default(ACTIVE)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  donor User @relation(fields: [donorUserId], references: [id], onDelete: Cascade)
+
+  @@index([bloodType, region, status])
+  @@index([donorUserId])
+}
+
+model MedicationReminder {
+  id                String   @id @default(cuid())
+  profileId         String
+  medicineName      String
+  dosage            String
+  /// JSON array of "HH:mm" strings
+  scheduleTimesJson String   @default("[]")
+  /// JSON array of { scheduledFor, takenAt } entries
+  takenLogsJson     String   @default("[]")
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, isActive])
+}
+
+model ConsultationMessage {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  chatType   ChatType
+  message    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, isRead])
+}
+
+// ----------------------------------------------------------------------------
+// Security
+// ----------------------------------------------------------------------------
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String
+  /// e.g. "SHIFT_CREATED", "STAFF_ROLE_CHANGED", "ADMIN_PIN_FAILED"
+  action       String
+  /// e.g. "ShiftSchedule", "User", "Brigade"
+  targetEntity String
+  targetId     String?
+  /// JSON string with before/after snapshot or context
+  details      String?
+  createdAt    DateTime @default(now())
+
+  /// Restrict: audit trail must never be silently erased by deleting a user.
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetEntity, createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// AI Pharmacy Knowledge Base (RAG) & Secret Admin AI Agent Vault
+// ----------------------------------------------------------------------------
+
+model AiAgentConfig {
+  id               String   @id @default("default")
+  /// "GEMINI" | "OPENAI" | "CUSTOM_OPENAI_COMPATIBLE"
+  provider         String   @default("GEMINI")
+  modelName        String   @default("gemini-2.5-flash")
+  baseUrl          String?
+  /// AES-256-GCM encrypted API key (never returned in plaintext)
+  encryptedApiKey  String?
+  keyIv            String?
+  keyAuthTag       String?
+  keyMask          String?
+  systemPromptTk   String
+  temperature      Float    @default(0.2)
+  isActive         Boolean  @default(true)
+  updatedByAdminId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model KnowledgeDocument {
+  id                String   @id @default(cuid())
+  title             String
+  /// e.g. "Türkmenistanyň dermanlyk ösümlikleri"
+  sourceBook        String
+  volume            String?
+  fileName          String
+  mimeType          String   @default("text/plain")
+  /// "INDEXING" | "READY" | "FAILED"
+  status            String   @default("READY")
+  chunkCount        Int      @default(0)
+  rawContent        String
+  uploadedByAdminId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  chunks KnowledgeChunk[]
+
+  @@index([status, createdAt])
+}
+
+model KnowledgeChunk {
+  id                String   @id @default(cuid())
+  documentId        String
+  chunkIndex        Int
+  plantNameTk       String?
+  plantNameLatin    String?
+  /// Comma-separated Turkmen & Latin symptom/benefit tags
+  symptomsTags      String   @default("")
+  contraindications String?
+  pageRef           String?
+  content           String
+  createdAt         DateTime @default(now())
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, chunkIndex])
+}
+
+// ----------------------------------------------------------------------------
+// Citizen Lifestyle Profile & AI Fit / Preventive Calendar Organizer
+// ----------------------------------------------------------------------------
+
+model LifestyleProfile {
+  id            String   @id @default(cuid())
+  profileId     String   @unique
+  workplace     String?
+  /// "SEDENTARY_OFFICE" | "PHYSICAL_LABOR" | "MIXED" | "NIGHT_SHIFT" | "REMOTE_HOME"
+  workType      String   @default("SEDENTARY_OFFICE")
+  sleepHours    Float    @default(7.5)
+  bedtime       String   @default("23:00")
+  wakeTime      String   @default("06:30")
+  /// "BALANCED" | "LOW_SALT_BP" | "LOW_SUGAR" | "PLANT_RICH" | "HIGH_PROTEIN"
+  dietType      String   @default("BALANCED")
+  mealsPerDay   Int      @default(3)
+  waterLiters   Float    @default(2.0)
+  heightCm      Int?
+  weightKg      Float?
+  /// "LOW" | "MODERATE" | "HIGH"
+  activityLevel String   @default("MODERATE")
+  /// "GENERAL_HEALTH" | "CONTROL_BP" | "WEIGHT_BALANCE" | "HEART_ENDURANCE"
+  fitnessGoal   String   @default("GENERAL_HEALTH")
+  dietNotes     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model WellnessCalendarEvent {
+  id            String   @id @default(cuid())
+  profileId     String
+  /// "WORKOUT" | "NUTRITION" | "WATER" | "SLEEP" | "CHECKUP_MONTHLY" | "CHECKUP_YEARLY"
+  category      String
+  titleTk       String
+  descriptionTk String
+  scheduledAt   DateTime
+  /// "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "ONCE"
+  recurrence    String   @default("ONCE")
+  isCompleted   Boolean  @default(false)
+  generatedByAi Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, scheduledAt])
+  @@index([profileId, category])
+}
+
+// ----------------------------------------------------------------------------
+// Online Pharmacy Orders & Full Website Super Admin CMS (Settings + News)
+// ----------------------------------------------------------------------------
+
+model PharmacyOrder {
+  id              String   @id @default(cuid())
+  facilityId      String
+  customerName    String
+  customerPhone   String
+  deliveryAddress String
+  medicineName    String
+  quantity        Int      @default(1)
+  notes           String?
+  /// "PENDING" | "CONFIRMED" | "DELIVERING" | "COMPLETED" | "CANCELLED"
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@index([facilityId, status])
+  @@index([createdAt])
+}
+
+model SiteSettings {
+  id               String   @id @default("default")
+  siteTitleTk      String   @default("ALADA — Gyssagly kömek we AI Dermanhana")
+  taglineTk        String   @default("Gyssagly kömek we saglyk sanly ulgamy")
+  heroTitleTk      String   @default("AI Dermanhana we 24/7 Gyssagly Kömek Ekoulgamy")
+  heroSubtitleTk   String   @default("Simptomlary görkeziň, takyk derman düzümini we resept maglumatyny alyň, iň ýakyn dermanhana onlaýn zakaz beriň.")
+  heroBannerUrl    String?
+  contactPhone     String   @default("+993 12 00-03-03")
+  contactEmail     String   @default("info@alada.tm")
+  emergencyHotline String   @default("03")
+  /// JSON array of { path, titleTk, subtitleTk, enabled } for all website pages
+  pagesConfigJson  String   @default("[]")
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+}
+
+model SiteNewsPost {
+  id            String   @id @default(cuid())
+  titleTk       String
+  summaryTk     String
+  contentTk     String
+  categoryTk    String   @default("Täzelik")
+  imageUrl      String?
+  isPublished   Boolean  @default(true)
+  authorAdminId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isPublished, createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// Citizen Medical Registry: Vaccinations (Priwiwka) & Epidemic History
+// ----------------------------------------------------------------------------
+
+model VaccinationRecord {
+  id             String    @id @default(cuid())
+  profileId      String
+  vaccineName    String
+  doseNumber     String    @default("1-nji doza")
+  /// "TAKEN" | "NOT_TAKEN" | "SCHEDULED"
+  status         String    @default("TAKEN")
+  administeredAt DateTime?
+  nextDueDate    DateTime?
+  clinicName     String?
+  administeredBy String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, status])
+  @@index([vaccineName])
+}
+
+model EpidemicRecord {
+  id          String    @id @default(cuid())
+  profileId   String
+  diseaseName String
+  region      Region
+  district    String?
+  /// "RECOVERED" | "ACTIVE_TREATMENT" | "QUARANTINE" | "OBSERVATION"
+  status      String    @default("RECOVERED")
+  /// "LOW" | "MODERATE" | "HIGH"
+  severity    String    @default("MODERATE")
+  diagnosedAt DateTime  @default(now())
+  recoveredAt DateTime?
+  notes       String?
+  recordedBy  String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  profile PatientProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, diagnosedAt])
+  @@index([region, status])
+}
+
+// ----------------------------------------------------------------------------
+// First-Aid & Emergency Trainings (Public + Admin Video/Image CMS)
+// ----------------------------------------------------------------------------
+
+model FirstAidTraining {
+  id            String   @id @default(cuid())
+  titleTk       String
+  categoryTk    String   @default("Ilkinji kömek")
+  summaryTk     String
+  /// JSON array of step-by-step instructions
+  stepsJson     String   @default("[]")
+  /// "IMAGE" | "VIDEO" | "YOUTUBE"
+  mediaType     String   @default("IMAGE")
+  mediaUrl      String?
+  durationLabel String   @default("2 min")
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isPublished, createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// Direct Citizen <-> Pharmacist SMS/Chat Messages
+// ----------------------------------------------------------------------------
+
+model PharmacyChatMessage {
+  id            String   @id @default(cuid())
+  facilityId    String
+  citizenUserId String
+  /// "CITIZEN" | "PHARMACIST"
+  senderRole    String
+  senderName    String
+  message       String
+  createdAt     DateTime @default(now())
+
+  @@index([facilityId, citizenUserId, createdAt])
+}

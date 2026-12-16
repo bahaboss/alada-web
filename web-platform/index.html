@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="tk" data-a11y="standard" translate="no" class="notranslate">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="google" content="notranslate" />
+    <meta
+      name="description"
+      content="ALADA: Türkmenistanyň gyssagly lukmançylyk kömegi we saglygy goraýyş sanly ulgamy"
+    />
+    <meta name="theme-color" content="#040a17" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <title>ALADA: Gyssagly kömek we saglyk sanly ulgamy</title>
+    <style>
+      #alada-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: radial-gradient(circle at 50% 42%, #0c1b36 0%, #040a17 72%);
+        color: #f8fafc;
+        transition: opacity 0.42s ease, visibility 0.42s ease;
+      }
+      #alada-boot-splash.is-light {
+        background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eef3fb 75%);
+        color: #0f172a;
+      }
+      #alada-boot-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .alada-splash-stage {
+        position: relative;
+        width: 148px;
+        height: 148px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .alada-splash-icon {
+        width: 136px;
+        height: 136px;
+        object-fit: contain;
+        background: transparent;
+        animation: alada-splash-pulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+      .alada-splash-progress-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .alada-splash-track {
+        position: relative;
+        width: min(192px, 56vw);
+        height: 4px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(148, 163, 184, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+        backdrop-filter: blur(12px);
+      }
+      #alada-boot-splash.is-light .alada-splash-track {
+        background: rgba(15, 23, 42, 0.08);
+        border-color: rgba(15, 23, 42, 0.1);
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+      .alada-splash-fill {
+        width: 12%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #ff2a4b 0%, #38bdf8 62%, #2563eb 100%);
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+        transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .alada-splash-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        opacity: 0.78;
+        font-variant-numeric: tabular-nums;
+      }
+      @keyframes alada-splash-pulse {
+        0%, 100% { transform: scale(0.94); opacity: 0.92; }
+        50% { transform: scale(1.05); opacity: 1; }
+      }
+    </style>
+  </head>
+  <body class="bg-canvas text-ink-primary antialiased selection:bg-alada-blue/15 selection:text-alada-blue-dark">
+    <!-- First-Visit Only 1-Layer Transparent Splash Icon + Real-Stage Progress -->
+    <div id="alada-boot-splash" role="status" aria-label="ALADA ýüklenýär">
+      <div class="alada-splash-stage">
+        <img
+          id="alada-splash-icon"
+          class="alada-splash-icon"
+          src="/visuals/alada-splash-icon.png"
+          width="136"
+          height="136"
+          alt="ALADA"
+          decoding="sync"
+          fetchpriority="high"
+        />
+      </div>
+      <div class="alada-splash-progress-wrap" aria-live="polite">
+        <div class="alada-splash-track">
+          <div id="alada-splash-fill" class="alada-splash-fill"></div>
+        </div>
+        <div class="alada-splash-meta">
+          <span id="alada-splash-label">Ýüklenýär</span>
+          <span aria-hidden="true">·</span>
+          <span id="alada-splash-pct">12%</span>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var splash = document.getElementById('alada-boot-splash');
+        if (!splash) return;
+        try {
+          if (sessionStorage.getItem('alada_splash_seen') === '1') {
+            splash.remove();
+            return;
+          }
+          sessionStorage.setItem('alada_splash_seen', '1');
+          if (localStorage.getItem('alada_ui_theme') === 'light') {
+            splash.classList.add('is-light');
+          }
+        } catch (e) {}
+
+        var fill = document.getElementById('alada-splash-fill');
+        var pctEl = document.getElementById('alada-splash-pct');
+        var labelEl = document.getElementById('alada-splash-label');
+        var current = 12;
+
+        window.__aladaSetSplashProgress = function (next, label) {
+          var clamped = Math.max(current, Math.min(100, Math.round(next)));
+          current = clamped;
+          if (fill) fill.style.width = clamped + '%';
+          if (pctEl) pctEl.textContent = clamped + '%';
+          if (labelEl && label) labelEl.textContent = label;
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+          window.__aladaSetSplashProgress(42, 'Ulgam taýýarlanýar');
+        }, { once: true });
+      })();
+    </script>
+
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

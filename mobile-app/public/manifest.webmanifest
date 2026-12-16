@@ -1,0 +1,15 @@
+{
+  "name": "ALADA Mobile",
+  "short_name": "ALADA",
+  "description": "Gyssagly kömek we saglyk sanly ulgamy",
+  "lang": "tk",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#dc2626",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

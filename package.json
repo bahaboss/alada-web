@@ -1,0 +1,28 @@
+{
+  "name": "alada-ecosystem",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ALADA - Emergency & Healthcare Digital Ecosystem (monorepo)",
+  "workspaces": [
+    "shared",
+    "backend",
+    "web-platform",
+    "mobile-app",
+    "watch-app"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @alada/shared",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "build": "npm run build:shared && npm run build --workspaces --if-present",
+    "db:generate": "npm run prisma:generate -w @alada/backend",
+    "db:migrate": "npm run prisma:migrate -w @alada/backend",
+    "test:e2e": "npm run test:e2e -w @alada/backend",
+    "dev:backend": "npm run dev -w @alada/backend",
+    "dev:web": "npm run dev -w @alada/web-platform",
+    "dev:mobile": "npm run dev -w @alada/mobile-app",
+    "dev:watch": "npm run dev -w @alada/watch-app"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

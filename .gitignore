@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+!.env.example
+backend/prisma/*.db
+backend/prisma/*.db-journal
+*.sqlite
+*.log
+.DS_Store
